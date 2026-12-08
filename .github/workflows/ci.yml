@@ -46,14 +46,14 @@ jobs:
           dotnet-version: |
             10.0.x
 
-      - name: Restore tools
-        run: dotnet tool restore
-
       - name: Calculate version
-        id: gitversion
+        # The manifest version plus a CI prerelease suffix: a valid SemVer prerelease that
+        # sorts below the next release. release-please owns the real version.
+        id: ver
         run: |
-          version=$(dotnet dotnet-gitversion /output json /showvariable SemVer)
-          echo "semver=$version" >> $GITHUB_OUTPUT
+          base=$(jq -r '."."' .release-please-manifest.json)
+          version="${base}-ci.${GITHUB_RUN_NUMBER}"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Calculated version: $version"
 
       - name: Restore
@@ -63,7 +63,7 @@ jobs:
         # The version goes to the build, not only to pack: pack runs --no-build, so the
         # assemblies it packs carry whatever version this step stamped. Without it the
         # CI packages claimed the fallback 1.0.0. See ZeroAlloc-Net/.github#36.
-        run: dotnet build ZeroAlloc.Inject.slnx --configuration Release --no-restore -p:Version=${{ steps.gitversion.outputs.semver }}
+        run: dotnet build ZeroAlloc.Inject.slnx --configuration Release --no-restore -p:Version=${{ steps.ver.outputs.version }}
 
       # --collect "XPlat Code Coverage" makes vstest load coverlet's in-proc collector,
       # which writes every module's hits when the test session ends. With the runsettings
@@ -96,7 +96,7 @@ jobs:
           fail_ci_if_error: false
 
       - name: Pack (verify)
-        run: dotnet pack ZeroAlloc.Inject.slnx --configuration Release --no-build --output ./artifacts -p:Version=${{ steps.gitversion.outputs.semver }}
+        run: dotnet pack ZeroAlloc.Inject.slnx --configuration Release --no-build --output ./artifacts -p:Version=${{ steps.ver.outputs.version }}
 
       - name: Upload NuGet artifact
         uses: actions/upload-artifact@v7
