@@ -107,13 +107,20 @@ public class SharedInstanceTests
     }
 
     [Theory]
-    // A singleton or scoped instance is disposed once for its own registration, and once more for
-    // each interface registration it was resolved through: here IReader and IWriter.
+    // Microsoft.Extensions.DependencyInjection 10.x disposes a singleton or scoped instance once for
+    // its own registration, and once more for each interface registration it was resolved through:
+    // here IReader and IWriter. Version 11.x, which net11.0 resolves, disposes it once.
+#if NET11_0_OR_GREATER
+    [InlineData("Singleton", 1)]
+    [InlineData("Scoped", 1)]
+    [InlineData("Transient", 1)]
+#else
     [InlineData("Singleton", 3)]
     [InlineData("Scoped", 3)]
     // A transient resolved through IReader is tracked by the IReader registration and by the
     // concrete registration it forwards to.
     [InlineData("Transient", 2)]
+#endif
     public void MicrosoftDi_DisposesTheSharedInstance_OncePerRegistration(string lifetime, int expected)
     {
         var app = GeneratedApp.Compile(Source.Replace("LIFETIME", lifetime, StringComparison.Ordinal));
