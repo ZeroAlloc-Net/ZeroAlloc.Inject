@@ -34,6 +34,6 @@
     <PackageReference Include="ZeroAlloc.Inject" Version="[$(ZeroAllocInjectVersion)]" />
     <PackageReference Include="ZeroAlloc.Inject.Generator" Version="[$(ZeroAllocInjectVersion)]"
                       PrivateAssets="all" />
-    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.1" />
   </ItemGroup>
 </Project>
