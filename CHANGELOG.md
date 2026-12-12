@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.2](https://github.com/ZeroAlloc-Net/ZeroAlloc.Inject/compare/v2.0.1...v2.0.2) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** split .NET runtime packages per target framework ([deee6b3](https://github.com/ZeroAlloc-Net/ZeroAlloc.Inject/commit/deee6b3ad9806e46443d9aba02f1e7ef26959841))
+
 ## [2.0.1](https://github.com/ZeroAlloc-Net/ZeroAlloc.Inject/compare/v2.0.0...v2.0.1) (2026-11-23)
 
 
