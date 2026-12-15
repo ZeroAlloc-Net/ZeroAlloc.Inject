@@ -83,7 +83,7 @@ BenchmarkDotNet, .NET 10, same run. Time is the ratio against Microsoft DI; allo
 | Decorated transient | 1.00× / 48 B | 0.59× / 48 B | 0.56× / 48 B | 0.26× / 48 B |
 | First scoped resolve in a new scope | 1.00× / 304 B | 0.66× / 120 B | 0.54× / 120 B | 0.54× / 120 B |
 
-On .NET 10 Jab is the fastest in every scenario it supports; it has no property injection, no decorator attribute and no open generics. Microsoft DI is ahead of ZA with two constructor dependencies and for open generics. Every
+On .NET 10 Jab is the fastest in every scenario it supports; it has no property injection, no decorator attribute and no open generics. At the 2026-10-17 measurement Microsoft DI was ahead of ZA with two constructor dependencies and for open generics; dependencies are resolved by direct calls since, and the ratios are not re-measured. Every
 scenario, with the full numbers: [docs/performance.md](https://github.com/ZeroAlloc-Net/ZeroAlloc.Inject/blob/main/docs/performance.md).
 
 ## Learn more

@@ -60,6 +60,14 @@ _Last refreshed: 2026-10-17_
 
 ## Resolution Benchmarks
 
+> **Ratios are stale.** The time ratios below were measured on 2026-10-17, before the generated
+> containers resolved dependencies by direct calls and dispatched on an indexed table instead of a
+> chain of type compares, and before a scope stopped allocating a lock object. They have not been
+> re-measured; read them as an upper bound for the affected rows (transients with dependencies,
+> singletons, scope creation, and every lookup in an application with many registrations). The
+> allocation figures are exact and pinned by `ResolutionAllocationTests` and
+> `DependencyResolutionAllocationTests`.
+
 | Scenario | MS DI | ZA Container | ZA Standalone | Jab | Allocated |
 |---|---:|---:|---:|---:|---:|
 | Transient (no deps) | 1.00 | 0.62 (0.54–0.68) | 0.58 (0.51–0.69) | **0.30** (0.25–0.36) | 24 B |
@@ -70,7 +78,7 @@ _Last refreshed: 2026-10-17_
 | Decorated transient | 1.00 | 0.59 (0.57–0.62) | 0.56 (0.51–0.60) | **0.26**² (0.23–0.28) | 48 B |
 | `IEnumerable<T>` (3 impls) | 1.00 | 0.96 (0.88–1.01) | 0.90 (0.75–0.99) | **0.62** (0.50–0.70) | 168 B |
 | Open generic (closed type) | **1.00** | 1.12 (1.07–1.21) | 1.08 (1.07–1.09) | N/A³ | 24 B |
-| Create scope | 1.00 / 128 B | 1.09 (1.05–1.13) / 96 B | 0.85 (0.84–0.86) / 88 B | **0.16** (0.16–0.17) / **40 B** | — |
+| Create scope | 1.00 / 128 B | 1.09 (1.05–1.13, stale) / 64 B | 0.85 (0.84–0.86, stale) / 64 B | **0.16** (0.16–0.17) / **40 B** | — |
 | Resolve scoped, first in a new scope⁴ | 1.00 / 304 B | 0.66 (0.59–0.78) / 120 B | **0.54** (0.49–0.63) / 120 B | **0.54** (0.52–0.57) / 120 B | — |
 | Resolve scoped, cached⁵ | 1.00 | 0.23 (0.22–0.24) | 0.22 (0.21–0.23) | **0.04** (0.03–0.04) | 0 B |
 
@@ -88,7 +96,7 @@ The **ZA.Inject Container** creates the MS DI fallback scope only on first fallb
 
 ### Transients with dependencies
 
-Without dependencies both ZA modes resolve a transient in about 0.6× MS DI's time, and Jab in 0.3×. With one dependency the ZA modes and MS DI land within the launch spread of each other, and with two dependencies MS DI's cached constructor metadata puts it 9–14% ahead of ZA, which pays a small per-dependency type-switch cost. Jab stays ahead of all three at 0.54–0.62×.
+Without dependencies both ZA modes resolve a transient in about 0.6× MS DI's time, and Jab in 0.3×. With one dependency the ZA modes and MS DI landed within the launch spread of each other, and with two dependencies MS DI's cached constructor metadata put it 9–14% ahead of ZA, which then paid a type-switch cost per dependency. That cost is gone: a dependency the generator owns is now a direct call to the dependency's factory, singleton accessor or scoped accessor, and only a dependency it does not own (the hybrid's fallback, a decorated service, `IEnumerable<T>`) still goes through `GetService`. These ratios predate the change and have not been re-measured; run the `TransientMultiDep` benchmarks, which now have a hand-written baseline. Jab stayed ahead of all three at 0.54–0.62×.
 
 ### Property injection (~2× faster than MS DI, Jab N/A)
 
@@ -120,11 +128,13 @@ The ZA modes resolve close to MS DI (0.90–0.96×), and Jab in 0.62×. Every co
 | Mode | Ratio | Allocated |
 |---|---:|---:|
 | Jab | **0.16** (0.16–0.17) | **40 B** |
-| ZA Standalone | 0.85 (0.84–0.86) | 88 B |
+| ZA Standalone | 0.85 (0.84–0.86, stale) | 64 B |
 | MS DI | 1.00 | 128 B |
-| ZA Container | 1.09 (1.05–1.13) | 96 B |
+| ZA Container | 1.09 (1.05–1.13, stale) | 64 B |
 
-Jab is in a class of its own here, 5–7× faster than the ZA modes. Both ZA modes allocate less than MS DI. The ZA hybrid container creates the MS DI fallback scope only when a resolve needs it, so its scope allocates nearly as little as the standalone one, though it costs slightly more time than MS DI's.
+The ratios were measured when a scope also allocated a 24 B lock object (88 B standalone, 96 B hybrid); it no longer does, because the list of tracked disposables is its own lock. The 64 B figures are the benchmark's one-scoped-service graph, pinned by `DependencyResolutionAllocationTests`. They have not been re-timed.
+
+Jab is in a class of its own here, 5–7× faster than the ZA modes at the time of measuring. Both ZA modes allocate less than MS DI. The ZA hybrid container creates the MS DI fallback scope only when a resolve needs it, so its scope allocates as little as the standalone one.
 
 ### Resolve scoped — first resolve in a new scope
 
@@ -140,6 +150,14 @@ The 120 B is not container overhead: it is the benchmark's `ScopedService`, a 24
 ### Resolve scoped — cached
 
 Once a scope has resolved a service, every later resolve in that scope returns the cached instance. All four containers do that at **0 B**; ZA.Inject asserts it in `ResolutionAllocationTests`, for both the hybrid and the standalone container, alongside steady-state singleton resolution.
+
+### Singleton resolved from a scope
+
+A scope calls the root's singleton accessor directly: no second type switch, 0 B, pinned by `DependencyResolutionAllocationTests`. There is a `SingletonFromScope` benchmark for the time.
+
+### Resolution cost against the number of registrations
+
+The generated containers look a service type up in a table built once and jump to its branch, so a lookup costs one hash however many services are registered, and a type no registration provides costs one lookup before the hybrid container falls back to MS DI. Earlier versions compared the type against each registration in turn, transients first. `ScalingBenchmarks` resolves the first registration, the last one and an unregistered type, with 50, 200 and 500 registrations, against MS DI and the standalone container. No timings are published yet.
 
 ### Singleton resolution
 
@@ -166,7 +184,12 @@ dotnet run -c Release --project benchmarks/ZeroAlloc.Inject.Benchmarks -- --filt
 
 # Only registration
 dotnet run -c Release --project benchmarks/ZeroAlloc.Inject.Benchmarks -- --filter "*Registration*"
+
+# Resolution cost against 50, 200 and 500 registrations
+dotnet run -c Release --project benchmarks/ZeroAlloc.Inject.Benchmarks -- --filter "*ScalingBenchmarks*" --launchCount 3
 ```
+
+The scaling benchmark's service libraries are generated: `python3 benchmarks/ScaleServices/generate-services.py`.
 
 > Release configuration is required. Debug builds disable inlining and inflate all numbers.
 

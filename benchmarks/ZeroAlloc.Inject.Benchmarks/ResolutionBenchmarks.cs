@@ -120,6 +120,12 @@ public class ResolutionBenchmarks
 
     // --- Transient resolution (2 dependencies) ---
 
+    // The hand-written row is the baseline: what a container could at best cost for this graph.
+    [Benchmark(Baseline = true, Description = "Hand-written: new ServiceWithMultipleDeps(new SimpleService(), ...)")]
+    [BenchmarkCategory("TransientMultiDep")]
+    public IServiceWithMultipleDeps HandWritten_ResolveMultipleDeps()
+        => new ServiceWithMultipleDeps(new SimpleService(), new ServiceWithDep(new SimpleService()));
+
     [Benchmark(Description = "MS DI: Resolve transient (2 deps)")]
     [BenchmarkCategory("TransientMultiDep")]
     public IServiceWithMultipleDeps MsDi_ResolveMultipleDeps()
@@ -142,6 +148,14 @@ public class ResolutionBenchmarks
 
     // --- Singleton resolution ---
 
+    private readonly SingletonService _handWrittenSingleton = new SingletonService();
+
+    // The hand-written row is the baseline: a field read.
+    [Benchmark(Baseline = true, Description = "Hand-written: singleton field read")]
+    [BenchmarkCategory("Singleton")]
+    public ISingletonService HandWritten_ResolveSingleton()
+        => _handWrittenSingleton;
+
     [Benchmark(Description = "MS DI: Resolve singleton")]
     [BenchmarkCategory("Singleton")]
     public ISingletonService MsDi_ResolveSingleton()
@@ -161,6 +175,47 @@ public class ResolutionBenchmarks
     [BenchmarkCategory("Singleton")]
     public ISingletonService Jab_ResolveSingleton()
         => _jabProvider.GetService<ISingletonService>();
+
+    // --- Singleton resolved from a scope ---
+    // The common request pattern: a scoped consumer asks for a singleton. One scope per container for
+    // the whole run, created in [GlobalSetup].
+
+    private IServiceScope _msDiSingletonScope = null!;
+    private IServiceScope _containerSingletonScope = null!;
+    private IServiceScope _standaloneSingletonScope = null!;
+
+    [GlobalSetup(Targets = [nameof(MsDi_ResolveSingletonFromScope), nameof(Container_ResolveSingletonFromScope), nameof(Standalone_ResolveSingletonFromScope)])]
+    public void SingletonScopeSetup()
+    {
+        Setup();
+        _msDiSingletonScope = _msDiProvider.CreateScope();
+        _containerSingletonScope = (_containerProvider as IServiceScopeFactory)!.CreateScope();
+        _standaloneSingletonScope = (_standaloneProvider as IServiceScopeFactory)!.CreateScope();
+    }
+
+    [GlobalCleanup(Targets = [nameof(MsDi_ResolveSingletonFromScope), nameof(Container_ResolveSingletonFromScope), nameof(Standalone_ResolveSingletonFromScope)])]
+    public void SingletonScopeCleanup()
+    {
+        _msDiSingletonScope.Dispose();
+        _containerSingletonScope.Dispose();
+        _standaloneSingletonScope.Dispose();
+        Cleanup();
+    }
+
+    [Benchmark(Baseline = true, Description = "MS DI: Resolve singleton from a scope")]
+    [BenchmarkCategory("SingletonFromScope")]
+    public ISingletonService MsDi_ResolveSingletonFromScope()
+        => _msDiSingletonScope.ServiceProvider.GetRequiredService<ISingletonService>();
+
+    [Benchmark(Description = "ZeroAlloc.Inject Container: Resolve singleton from a scope")]
+    [BenchmarkCategory("SingletonFromScope")]
+    public ISingletonService Container_ResolveSingletonFromScope()
+        => _containerSingletonScope.ServiceProvider.GetRequiredService<ISingletonService>();
+
+    [Benchmark(Description = "Standalone: Resolve singleton from a scope")]
+    [BenchmarkCategory("SingletonFromScope")]
+    public ISingletonService Standalone_ResolveSingletonFromScope()
+        => _standaloneSingletonScope.ServiceProvider.GetRequiredService<ISingletonService>();
 
     // --- Scoped resolution, first resolve in a fresh scope ---
     // [IterationSetup] makes BenchmarkDotNet run one invocation per iteration, so each one measures
