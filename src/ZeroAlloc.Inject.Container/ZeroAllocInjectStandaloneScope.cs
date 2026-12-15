@@ -19,16 +19,23 @@ public abstract class ZeroAllocInjectStandaloneScope : IServiceScope, IServicePr
     protected ZeroAllocInjectStandaloneProvider Root => _root;
 
     // Created on first use: only a scope that resolves a scoped open generic needs it.
-    // A scope that never resolved a scoped open generic has no lock and no dictionary to take.
-    private HeapSpanDictionary<Type, object>? TakeOpenGenericScoped()
+    // A factory in flight holds the gate and tracks into the list, so take both under the gate when
+    // it exists. Without a gate no open-generic factory can be in flight, and nothing is allocated.
+    private void TakeTracked(out List<object>? snapshot, out HeapSpanDictionary<Type, object>? openGenericScoped)
     {
         var gate = Volatile.Read(ref _openGenericLock);
-        if (gate is null) return null;
+        if (gate is null)
+        {
+            snapshot = ScopeDisposables.Take(ref _disposables);
+            openGenericScoped = null;
+            return;
+        }
+
         lock (gate)
         {
-            var taken = _openGenericScoped;
+            snapshot = ScopeDisposables.Take(ref _disposables);
+            openGenericScoped = _openGenericScoped;
             _openGenericScoped = null;
-            return taken;
         }
     }
 
@@ -136,8 +143,7 @@ public abstract class ZeroAllocInjectStandaloneScope : IServiceScope, IServicePr
     {
         if (disposing && Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            var snapshot = ScopeDisposables.Take(ref _disposables);
-            var openGenericScoped = TakeOpenGenericScoped();
+            TakeTracked(out var snapshot, out var openGenericScoped);
 
             openGenericScoped?.Dispose();
 
@@ -158,8 +164,7 @@ public abstract class ZeroAllocInjectStandaloneScope : IServiceScope, IServicePr
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            var snapshot = ScopeDisposables.Take(ref _disposables);
-            var openGenericScoped = TakeOpenGenericScoped();
+            TakeTracked(out var snapshot, out var openGenericScoped);
 
             openGenericScoped?.Dispose();
 

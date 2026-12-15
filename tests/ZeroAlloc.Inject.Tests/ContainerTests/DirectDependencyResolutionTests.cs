@@ -174,7 +174,9 @@ public class DirectDependencyResolutionTests
         var provider = App.BuildHybrid(after: s => s.AddScoped<FallbackOnly>());
         using var scope = ((IServiceScopeFactory)provider).CreateScope();
 
-        Assert.Same(scope.ServiceProvider.GetService(typeof(FallbackOnly)), scope.ServiceProvider.GetService(typeof(FallbackOnly)));
+        var first = scope.ServiceProvider.GetService(typeof(FallbackOnly));
+        Assert.IsType<FallbackOnly>(first);
+        Assert.Same(first, scope.ServiceProvider.GetService(typeof(FallbackOnly)));
     }
 
     public sealed class FallbackOnly { }

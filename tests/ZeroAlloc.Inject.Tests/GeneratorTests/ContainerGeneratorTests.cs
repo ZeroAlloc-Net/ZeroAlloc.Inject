@@ -117,7 +117,7 @@ public class ContainerGeneratorTests
         var (output, diagnostics) = GeneratorTestHelper.RunGeneratorWithContainer(source);
 
         // Foo is a transient the generator owns, so Bar's constructor calls its factory directly.
-        Assert.Contains("new global::TestApp.Bar(NewTransient0())", output);
+        Assert.Contains("new global::TestApp.Bar((global::TestApp.IFoo)NewTransient0())", output);
         Assert.DoesNotContain("(global::TestApp.IFoo)GetService(typeof(global::TestApp.IFoo))!", output);
     }
 
@@ -169,7 +169,7 @@ public class ContainerGeneratorTests
 
         var (output, _) = GeneratorTestHelper.RunGeneratorWithContainer(source);
 
-        Assert.Matches(@"new global::TestApp\.UnitOfWork\(Scoped0\(\), \(\(\w+\)Root\)\.Singleton0\(\)\)", output);
+        Assert.Matches(@"new global::TestApp\.UnitOfWork\(\(global::TestApp\.IDb\)Scoped0\(\), \(global::TestApp\.ICache\)\(\(\w+\)Root\)\.Singleton0\(\)\)", output);
     }
 
     [Fact]

@@ -1900,7 +1900,7 @@ namespace ZeroAlloc.Inject.Generator
                 }
                 if (rootEntries.Count == 0) continue;
 
-                sb = rootCases.Case("System.Collections.Generic.IEnumerable<" + serviceType + ">");
+                sb = rootCases.Case("global::System.Collections.Generic.IEnumerable<" + serviceType + ">");
                 sb.AppendLine("            {");
                 if (cacheFieldByServiceType.TryGetValue(serviceType, out var cacheFieldName))
                 {
@@ -2080,7 +2080,7 @@ namespace ZeroAlloc.Inject.Generator
                 var entries = kvp.Value;
                 if (entries.Count == 0) continue;
 
-                sb = scopeCases.Case("System.Collections.Generic.IEnumerable<" + serviceType + ">");
+                sb = scopeCases.Case("global::System.Collections.Generic.IEnumerable<" + serviceType + ">");
                 sb.AppendLine("                {");
 
                 if (IsAllSingleton(entries))
@@ -2447,7 +2447,7 @@ namespace ZeroAlloc.Inject.Generator
                 }
                 if (rootEntries.Count == 0) continue;
 
-                sb = rootCases.Case("System.Collections.Generic.IEnumerable<" + serviceType + ">");
+                sb = rootCases.Case("global::System.Collections.Generic.IEnumerable<" + serviceType + ">");
                 sb.AppendLine("            {");
                 if (cacheFieldByServiceType.TryGetValue(serviceType, out var cacheFieldName))
                 {
@@ -2625,7 +2625,7 @@ namespace ZeroAlloc.Inject.Generator
                 var entries = kvp.Value;
                 if (entries.Count == 0) continue;
 
-                sb = scopeCases.Case("System.Collections.Generic.IEnumerable<" + serviceType + ">");
+                sb = scopeCases.Case("global::System.Collections.Generic.IEnumerable<" + serviceType + ">");
                 sb.AppendLine("                {");
 
                 if (IsAllSingleton(entries))
@@ -2908,7 +2908,7 @@ namespace ZeroAlloc.Inject.Generator
             WhenRegisteredPlan? whenRegistered)
         {
             var serviceType = closedGenericFactories[closedForm[0]].InterfaceFqn;
-            var sb = cases.Case("System.Collections.Generic.IEnumerable<" + serviceType + ">");
+            var sb = cases.Case("global::System.Collections.Generic.IEnumerable<" + serviceType + ">");
             sb.Append(indent + "    return new " + serviceType + "[] { ");
             for (int j = 0; j < closedForm.Count; j++)
             {
@@ -3349,22 +3349,41 @@ namespace ZeroAlloc.Inject.Generator
                 _rootClassName = rootClassName;
             }
 
+            // The base class answers these before ResolveKnown runs, with the provider or scope itself.
+            private static readonly HashSet<string> FrameworkTypes = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "global::System.IServiceProvider",
+                "global::Microsoft.Extensions.DependencyInjection.IServiceScopeFactory",
+                "global::Microsoft.Extensions.DependencyInjection.IServiceProviderIsService",
+                "global::Microsoft.Extensions.DependencyInjection.IServiceProviderIsKeyedService",
+                "global::Microsoft.Extensions.DependencyInjection.IKeyedServiceProvider",
+            };
+
             public string Resolve(string typeFqn, bool optional)
             {
-                if (_lastRegistrationPerType.TryGetValue(typeFqn, out var last)
+                if (!FrameworkTypes.Contains(typeFqn)
+                    && _lastRegistrationPerType.TryGetValue(typeFqn, out var last)
                     && FindDecorated(_decoratedEntries, last.Svc, typeFqn) == null)
                 {
+                    // The cast keeps overload resolution on the parameter type, as GetService's cast did.
+                    string? call = null;
                     switch (last.Lifetime)
                     {
                         case "Transient":
-                            return "NewTransient" + last.FieldIndex + "()";
+                            call = "NewTransient" + last.FieldIndex + "()";
+                            break;
                         case "Singleton":
-                            return _rootClassName == null
+                            call = _rootClassName == null
                                 ? "Singleton" + last.FieldIndex + "()"
                                 : "((" + _rootClassName + ")Root).Singleton" + last.FieldIndex + "()";
+                            break;
                         case "Scoped" when _rootClassName != null:
-                            return "Scoped" + last.FieldIndex + "()";
+                            call = "Scoped" + last.FieldIndex + "()";
+                            break;
                     }
+
+                    if (call != null)
+                        return "(" + typeFqn + ")" + call;
                 }
 
                 return ContainerResolve(typeFqn, optional);
