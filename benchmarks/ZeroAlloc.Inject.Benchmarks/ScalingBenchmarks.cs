@@ -1,4 +1,5 @@
 using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Configs;
 
 namespace ZeroAlloc.Inject.Benchmarks;
 
@@ -10,6 +11,7 @@ namespace ZeroAlloc.Inject.Benchmarks;
 /// </summary>
 [MemoryDiagnoser]
 [SimpleJob]
+[GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory, BenchmarkLogicalGroupRule.ByParams)]
 public class ScalingBenchmarks
 {
     private IServiceProvider _msDi = null!;
