@@ -1881,9 +1881,9 @@ namespace ZeroAlloc.Inject.Generator
 
             // ResolveKnown - root provider: transients + singletons (scoped returns null)
             var outerSb = sb;
-            sb = new StringBuilder();
+            var rootCases = new DispatchBuilder();
 
-            EmitServiceBranches(sb, "            ", null, transients, singletons, scopeds, lastRegistrationPerType, decoratedEntries);
+            EmitServiceBranches(rootCases, "            ", null, transients, singletons, scopeds, lastRegistrationPerType, decoratedEntries);
 
             // IEnumerable<T> resolution
             foreach (var kvp in serviceTypeGroups)
@@ -1900,7 +1900,7 @@ namespace ZeroAlloc.Inject.Generator
                 }
                 if (rootEntries.Count == 0) continue;
 
-                sb.AppendLine("            if (serviceType == typeof(System.Collections.Generic.IEnumerable<" + serviceType + ">))");
+                sb = rootCases.Case("System.Collections.Generic.IEnumerable<" + serviceType + ">");
                 sb.AppendLine("            {");
                 if (cacheFieldByServiceType.TryGetValue(serviceType, out var cacheFieldName))
                 {
@@ -1941,11 +1941,10 @@ namespace ZeroAlloc.Inject.Generator
                 sb.AppendLine("            }");
             }
 
-            EmitClosedGenericRoot(sb, closedGenericFactories, decoratorsByInterface, whenRegistered);
+            EmitClosedGenericRoot(rootCases, closedGenericFactories, decoratorsByInterface, whenRegistered);
 
-            var rootChain = sb.ToString();
             sb = outerSb;
-            EmitResolveMethod(sb, "protected override object? ResolveKnown(Type serviceType)", rootChain, "        ", "s_rootIndex");
+            EmitResolveMethod(sb, "protected override object? ResolveKnown(Type serviceType)", rootCases, "        ", "s_rootIndex");
             sb.AppendLine();
             EmitAccessors(sb, "        ", false, transients, singletons, scopeds, lastRegistrationPerType, decoratedEntries, rootResolver);
 
@@ -2070,9 +2069,9 @@ namespace ZeroAlloc.Inject.Generator
 
             // ResolveScopedKnown
             var outerScopeSb = sb;
-            sb = new StringBuilder();
+            var scopeCases = new DispatchBuilder();
 
-            EmitServiceBranches(sb, "                ", className, transients, singletons, scopeds, lastRegistrationPerType, decoratedEntries);
+            EmitServiceBranches(scopeCases, "                ", className, transients, singletons, scopeds, lastRegistrationPerType, decoratedEntries);
 
             // IEnumerable<T> resolution in scope (all lifetimes)
             foreach (var kvp in serviceTypeGroups)
@@ -2081,7 +2080,7 @@ namespace ZeroAlloc.Inject.Generator
                 var entries = kvp.Value;
                 if (entries.Count == 0) continue;
 
-                sb.AppendLine("                if (serviceType == typeof(System.Collections.Generic.IEnumerable<" + serviceType + ">))");
+                sb = scopeCases.Case("System.Collections.Generic.IEnumerable<" + serviceType + ">");
                 sb.AppendLine("                {");
 
                 if (IsAllSingleton(entries))
@@ -2140,11 +2139,10 @@ namespace ZeroAlloc.Inject.Generator
                 sb.AppendLine("                }");
             }
 
-            EmitClosedGenericScope(sb, closedGenericFactories, decoratorsByInterface, className, whenRegistered);
+            EmitClosedGenericScope(scopeCases, closedGenericFactories, decoratorsByInterface, className, whenRegistered);
 
-            var scopeChain = sb.ToString();
             sb = outerScopeSb;
-            EmitResolveMethod(sb, "protected override object? ResolveScopedKnown(Type serviceType)", scopeChain, "            ", "s_scopeIndex");
+            EmitResolveMethod(sb, "protected override object? ResolveScopedKnown(Type serviceType)", scopeCases, "            ", "s_scopeIndex");
 
             // Keyed services the generator knows, in scope; the base resolves any other key.
             if (hasKeyedServices)
@@ -2430,9 +2428,9 @@ namespace ZeroAlloc.Inject.Generator
 
             // ResolveKnown - root provider: transients + singletons (scoped returns null)
             var outerSb = sb;
-            sb = new StringBuilder();
+            var rootCases = new DispatchBuilder();
 
-            EmitServiceBranches(sb, "            ", null, transients, singletons, scopeds, lastRegistrationPerType, decoratedEntries);
+            EmitServiceBranches(rootCases, "            ", null, transients, singletons, scopeds, lastRegistrationPerType, decoratedEntries);
 
             // IEnumerable<T> resolution
             foreach (var kvp in serviceTypeGroups)
@@ -2449,7 +2447,7 @@ namespace ZeroAlloc.Inject.Generator
                 }
                 if (rootEntries.Count == 0) continue;
 
-                sb.AppendLine("            if (serviceType == typeof(System.Collections.Generic.IEnumerable<" + serviceType + ">))");
+                sb = rootCases.Case("System.Collections.Generic.IEnumerable<" + serviceType + ">");
                 sb.AppendLine("            {");
                 if (cacheFieldByServiceType.TryGetValue(serviceType, out var cacheFieldName))
                 {
@@ -2489,11 +2487,10 @@ namespace ZeroAlloc.Inject.Generator
                 sb.AppendLine("            }");
             }
 
-            EmitClosedGenericRoot(sb, closedGenericFactories, decoratorsByInterface, whenRegistered: null);
+            EmitClosedGenericRoot(rootCases, closedGenericFactories, decoratorsByInterface, whenRegistered: null);
 
-            var rootChain = sb.ToString();
             sb = outerSb;
-            EmitResolveMethod(sb, "protected override object? ResolveKnown(Type serviceType)", rootChain, "        ", "s_rootIndex");
+            EmitResolveMethod(sb, "protected override object? ResolveKnown(Type serviceType)", rootCases, "        ", "s_rootIndex");
             sb.AppendLine();
             EmitAccessors(sb, "        ", false, transients, singletons, scopeds, lastRegistrationPerType, decoratedEntries, rootResolver);
 
@@ -2617,9 +2614,9 @@ namespace ZeroAlloc.Inject.Generator
 
             // ResolveScopedKnown
             var outerScopeSb = sb;
-            sb = new StringBuilder();
+            var scopeCases = new DispatchBuilder();
 
-            EmitServiceBranches(sb, "                ", className, transients, singletons, scopeds, lastRegistrationPerType, decoratedEntries);
+            EmitServiceBranches(scopeCases, "                ", className, transients, singletons, scopeds, lastRegistrationPerType, decoratedEntries);
 
             // IEnumerable<T> resolution in scope (all lifetimes)
             foreach (var kvp in serviceTypeGroups)
@@ -2628,7 +2625,7 @@ namespace ZeroAlloc.Inject.Generator
                 var entries = kvp.Value;
                 if (entries.Count == 0) continue;
 
-                sb.AppendLine("                if (serviceType == typeof(System.Collections.Generic.IEnumerable<" + serviceType + ">))");
+                sb = scopeCases.Case("System.Collections.Generic.IEnumerable<" + serviceType + ">");
                 sb.AppendLine("                {");
 
                 if (IsAllSingleton(entries))
@@ -2686,11 +2683,10 @@ namespace ZeroAlloc.Inject.Generator
                 sb.AppendLine("                }");
             }
 
-            EmitClosedGenericScope(sb, closedGenericFactories, decoratorsByInterface, className, whenRegistered: null);
+            EmitClosedGenericScope(scopeCases, closedGenericFactories, decoratorsByInterface, className, whenRegistered: null);
 
-            var scopeChain = sb.ToString();
             sb = outerScopeSb;
-            EmitResolveMethod(sb, "protected override object? ResolveScopedKnown(Type serviceType)", scopeChain, "            ", "s_scopeIndex");
+            EmitResolveMethod(sb, "protected override object? ResolveScopedKnown(Type serviceType)", scopeCases, "            ", "s_scopeIndex");
 
 
             // Keyed services the generator knows, in scope; the base resolves any other key.
@@ -2840,7 +2836,7 @@ namespace ZeroAlloc.Inject.Generator
         /// scoped service, and neither is IEnumerable&lt;T&gt; of a closed form that has one.
         /// </summary>
         private static void EmitClosedGenericRoot(
-            StringBuilder sb,
+            DispatchBuilder cases,
             ImmutableArray<ClosedGenericFactoryInfo> closedGenericFactories,
             Dictionary<string, List<DecoratorRegistrationInfo>> decoratorsByInterface,
             WhenRegisteredPlan? whenRegistered)
@@ -2849,20 +2845,19 @@ namespace ZeroAlloc.Inject.Generator
             {
                 var cgf = closedGenericFactories[i];
                 if (!cgf.IsResolved || cgf.Key != null || string.Equals(cgf.Lifetime, "Scoped", StringComparison.Ordinal)) continue;
-                sb.AppendLine("            if (serviceType == typeof(" + cgf.InterfaceFqn + "))");
-                sb.AppendLine("                return " + ClosedGenericExpr(closedGenericFactories, i, decoratorsByInterface, className: null, whenRegistered) + ";");
+                cases.Case(cgf.InterfaceFqn).AppendLine("                return " + ClosedGenericExpr(closedGenericFactories, i, decoratorsByInterface, className: null, whenRegistered) + ";");
             }
 
             foreach (var closedForm in GroupClosedForms(closedGenericFactories))
             {
                 if (closedForm.Exists(i => string.Equals(closedGenericFactories[i].Lifetime, "Scoped", StringComparison.Ordinal))) continue;
-                EmitClosedGenericEnumerable(sb, closedGenericFactories, closedForm, decoratorsByInterface, className: null, "            ", whenRegistered);
+                EmitClosedGenericEnumerable(cases, closedGenericFactories, closedForm, decoratorsByInterface, className: null, "            ", whenRegistered);
             }
         }
 
         /// <summary>A generated scope's branches for the unkeyed closed forms of open generics.</summary>
         private static void EmitClosedGenericScope(
-            StringBuilder sb,
+            DispatchBuilder cases,
             ImmutableArray<ClosedGenericFactoryInfo> closedGenericFactories,
             Dictionary<string, List<DecoratorRegistrationInfo>> decoratorsByInterface,
             string className,
@@ -2872,13 +2867,12 @@ namespace ZeroAlloc.Inject.Generator
             {
                 var cgf = closedGenericFactories[i];
                 if (!cgf.IsResolved || cgf.Key != null) continue;
-                sb.AppendLine("                if (serviceType == typeof(" + cgf.InterfaceFqn + "))");
-                sb.AppendLine("                    return " + ClosedGenericExpr(closedGenericFactories, i, decoratorsByInterface, className, whenRegistered) + ";");
+                cases.Case(cgf.InterfaceFqn).AppendLine("                    return " + ClosedGenericExpr(closedGenericFactories, i, decoratorsByInterface, className, whenRegistered) + ";");
             }
 
             foreach (var closedForm in GroupClosedForms(closedGenericFactories))
             {
-                EmitClosedGenericEnumerable(sb, closedGenericFactories, closedForm, decoratorsByInterface, className, "                ", whenRegistered);
+                EmitClosedGenericEnumerable(cases, closedGenericFactories, closedForm, decoratorsByInterface, className, "                ", whenRegistered);
             }
         }
 
@@ -2905,7 +2899,7 @@ namespace ZeroAlloc.Inject.Generator
         }
 
         private static void EmitClosedGenericEnumerable(
-            StringBuilder sb,
+            DispatchBuilder cases,
             ImmutableArray<ClosedGenericFactoryInfo> closedGenericFactories,
             List<int> closedForm,
             Dictionary<string, List<DecoratorRegistrationInfo>> decoratorsByInterface,
@@ -2914,7 +2908,7 @@ namespace ZeroAlloc.Inject.Generator
             WhenRegisteredPlan? whenRegistered)
         {
             var serviceType = closedGenericFactories[closedForm[0]].InterfaceFqn;
-            sb.AppendLine(indent + "if (serviceType == typeof(System.Collections.Generic.IEnumerable<" + serviceType + ">))");
+            var sb = cases.Case("System.Collections.Generic.IEnumerable<" + serviceType + ">");
             sb.Append(indent + "    return new " + serviceType + "[] { ");
             for (int j = 0; j < closedForm.Count; j++)
             {
@@ -3497,7 +3491,7 @@ namespace ZeroAlloc.Inject.Generator
         /// there is no branch.
         /// </summary>
         private static void EmitServiceBranches(
-            StringBuilder sb,
+            DispatchBuilder cases,
             string indent,
             string? className,
             List<ServiceRegistrationInfo> transients,
@@ -3522,7 +3516,7 @@ namespace ZeroAlloc.Inject.Generator
                             continue;
                         }
 
-                        sb.AppendLine(indent + "if (serviceType == typeof(" + serviceType + "))");
+                        var sb = cases.Case(serviceType);
                         if (FindDecorated(decoratedEntries, svc, serviceType) is { } decorated)
                         {
                             sb.AppendLine(indent + "    return " + DecoratedExpr(decorated, className) + ";");
@@ -3541,70 +3535,72 @@ namespace ZeroAlloc.Inject.Generator
         }
 
         /// <summary>
-        /// Writes a ResolveKnown or ResolveScopedKnown method from a resolution chain of
-        /// <c>if (serviceType == typeof(X))</c> branches written at the body indent: a static table
-        /// maps each service type to a case number and a switch holds the branches, so a service
+        /// The branches of a ResolveKnown or ResolveScopedKnown method, one case per service type.
+        /// An emitter registers a case with <see cref="Case"/> and writes its statements to the
+        /// returned body. Every body returns, so the first case of a type is the only reachable
+        /// one: a later case of the same type gets a body that is discarded.
+        /// </summary>
+        private sealed class DispatchBuilder
+        {
+            private readonly List<string> _keys = new List<string>();
+            private readonly List<StringBuilder> _bodies = new List<StringBuilder>();
+            private readonly HashSet<string> _seen = new HashSet<string>(StringComparer.Ordinal);
+
+            public int Count => _keys.Count;
+
+            public string KeyAt(int index) => _keys[index];
+
+            public StringBuilder BodyAt(int index) => _bodies[index];
+
+            /// <param name="typeKey">The C# type expression the case answers, as written inside typeof.</param>
+            public StringBuilder Case(string typeKey)
+            {
+                var body = new StringBuilder();
+                if (_seen.Add(typeKey))
+                {
+                    _keys.Add(typeKey);
+                    _bodies.Add(body);
+                }
+                return body;
+            }
+        }
+
+        /// <summary>
+        /// Writes a ResolveKnown or ResolveScopedKnown method: a static table maps each service type
+        /// of <paramref name="cases"/> to its case number and a switch holds the bodies, so a service
         /// costs one hash lookup however many are registered, and a type the container does not know
-        /// (the hybrid's fallback) costs one. Every branch returns, so the first branch of a type is
-        /// the only reachable one and a later duplicate is dropped.
+        /// (the hybrid's fallback) costs one.
         /// </summary>
         private static void EmitResolveMethod(
             StringBuilder sb,
             string signature,
-            string chain,
+            DispatchBuilder cases,
             string memberIndent,
             string tableName)
         {
             var bodyIndent = memberIndent + "    ";
-            var prefix = bodyIndent + "if (serviceType == typeof(";
-            var keys = new List<string>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            var bodies = new List<StringBuilder>();
-            StringBuilder? current = null;
-            foreach (var line in chain.Split('\n'))
-            {
-                var text = line.TrimEnd('\r');
-                if (text.StartsWith(prefix, StringComparison.Ordinal) && text.EndsWith("))", StringComparison.Ordinal)
-                    && text.IndexOf("&&", StringComparison.Ordinal) < 0)
-                {
-                    var key = text.Substring(prefix.Length, text.Length - prefix.Length - 2);
-                    if (seen.Add(key))
-                    {
-                        keys.Add(key);
-                        current = new StringBuilder();
-                        bodies.Add(current);
-                    }
-                    else
-                    {
-                        current = null;
-                    }
-                    continue;
-                }
-                if (text.Length > 0) current?.AppendLine(text);
-            }
-
-            if (keys.Count > 0)
+            if (cases.Count > 0)
             {
                 sb.AppendLine(memberIndent + "private static readonly global::System.Collections.Frozen.FrozenDictionary<global::System.Type, int> " + tableName + " =");
                 sb.AppendLine(memberIndent + "    global::System.Collections.Frozen.FrozenDictionary.ToFrozenDictionary(new global::System.Collections.Generic.Dictionary<global::System.Type, int>");
                 sb.AppendLine(memberIndent + "    {");
-                for (int i = 0; i < keys.Count; i++)
-                    sb.AppendLine(memberIndent + "        [typeof(" + keys[i] + ")] = " + i + ",");
+                for (int i = 0; i < cases.Count; i++)
+                    sb.AppendLine(memberIndent + "        [typeof(" + cases.KeyAt(i) + ")] = " + i + ",");
                 sb.AppendLine(memberIndent + "    });");
                 sb.AppendLine();
             }
 
             sb.AppendLine(memberIndent + signature);
             sb.AppendLine(memberIndent + "{");
-            if (keys.Count > 0)
+            if (cases.Count > 0)
             {
                 sb.AppendLine(bodyIndent + "if (!" + tableName + ".TryGetValue(serviceType, out var typeIndex)) return null;");
                 sb.AppendLine(bodyIndent + "switch (typeIndex)");
                 sb.AppendLine(bodyIndent + "{");
-                for (int i = 0; i < keys.Count; i++)
+                for (int i = 0; i < cases.Count; i++)
                 {
                     sb.AppendLine(bodyIndent + "    case " + i + ":");
-                    foreach (var bodyLine in bodies[i].ToString().Split('\n'))
+                    foreach (var bodyLine in cases.BodyAt(i).ToString().Split('\n'))
                     {
                         if (bodyLine.Length > 0) sb.AppendLine("    " + bodyLine.TrimEnd('\r'));
                     }
