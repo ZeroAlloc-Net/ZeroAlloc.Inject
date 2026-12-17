@@ -1,10 +1,13 @@
 using BenchmarkDotNet.Attributes;
+using BenchmarkDotNet.Configs;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ZeroAlloc.Inject.Benchmarks;
 
+// One baseline per category: Microsoft DI, or the hand-written equivalent where the category has one.
 [MemoryDiagnoser]
 [SimpleJob]
+[GroupBenchmarksBy(BenchmarkLogicalGroupRule.ByCategory)]
 public class ResolutionBenchmarks
 {
     private ServiceProvider _msDiProvider = null!;
@@ -81,7 +84,7 @@ public class ResolutionBenchmarks
 
     // --- Transient resolution (1 dependency) ---
 
-    [Benchmark(Description = "MS DI: Resolve transient (1 dep)")]
+    [Benchmark(Baseline = true, Description = "MS DI: Resolve transient (1 dep)")]
     [BenchmarkCategory("TransientWithDep")]
     public IServiceWithDep MsDi_ResolveWithDep()
         => _msDiProvider.GetRequiredService<IServiceWithDep>();
@@ -103,7 +106,7 @@ public class ResolutionBenchmarks
 
     // --- Transient resolution (1 property-injected dependency) ---
 
-    [Benchmark(Description = "MS DI: Resolve transient (1 property dep)")]
+    [Benchmark(Baseline = true, Description = "MS DI: Resolve transient (1 property dep)")]
     [BenchmarkCategory("PropertyInjection")]
     public IServiceWithPropertyDep MsDi_ResolvePropertyDep()
         => _msDiProvider.GetRequiredService<IServiceWithPropertyDep>();
@@ -119,6 +122,12 @@ public class ResolutionBenchmarks
         => _standaloneProvider.GetRequiredService<IServiceWithPropertyDep>();
 
     // --- Transient resolution (2 dependencies) ---
+
+    // The hand-written row is the baseline: what a container could at best cost for this graph.
+    [Benchmark(Baseline = true, Description = "Hand-written: new ServiceWithMultipleDeps(new SimpleService(), ...)")]
+    [BenchmarkCategory("TransientMultiDep")]
+    public IServiceWithMultipleDeps HandWritten_ResolveMultipleDeps()
+        => new ServiceWithMultipleDeps(new SimpleService(), new ServiceWithDep(new SimpleService()));
 
     [Benchmark(Description = "MS DI: Resolve transient (2 deps)")]
     [BenchmarkCategory("TransientMultiDep")]
@@ -142,6 +151,14 @@ public class ResolutionBenchmarks
 
     // --- Singleton resolution ---
 
+    private readonly SingletonService _handWrittenSingleton = new SingletonService();
+
+    // The hand-written row is the baseline: a field read.
+    [Benchmark(Baseline = true, Description = "Hand-written: singleton field read")]
+    [BenchmarkCategory("Singleton")]
+    public ISingletonService HandWritten_ResolveSingleton()
+        => _handWrittenSingleton;
+
     [Benchmark(Description = "MS DI: Resolve singleton")]
     [BenchmarkCategory("Singleton")]
     public ISingletonService MsDi_ResolveSingleton()
@@ -161,6 +178,47 @@ public class ResolutionBenchmarks
     [BenchmarkCategory("Singleton")]
     public ISingletonService Jab_ResolveSingleton()
         => _jabProvider.GetService<ISingletonService>();
+
+    // --- Singleton resolved from a scope ---
+    // The common request pattern: a scoped consumer asks for a singleton. One scope per container for
+    // the whole run, created in [GlobalSetup].
+
+    private IServiceScope _msDiSingletonScope = null!;
+    private IServiceScope _containerSingletonScope = null!;
+    private IServiceScope _standaloneSingletonScope = null!;
+
+    [GlobalSetup(Targets = [nameof(MsDi_ResolveSingletonFromScope), nameof(Container_ResolveSingletonFromScope), nameof(Standalone_ResolveSingletonFromScope)])]
+    public void SingletonScopeSetup()
+    {
+        Setup();
+        _msDiSingletonScope = _msDiProvider.CreateScope();
+        _containerSingletonScope = (_containerProvider as IServiceScopeFactory)!.CreateScope();
+        _standaloneSingletonScope = (_standaloneProvider as IServiceScopeFactory)!.CreateScope();
+    }
+
+    [GlobalCleanup(Targets = [nameof(MsDi_ResolveSingletonFromScope), nameof(Container_ResolveSingletonFromScope), nameof(Standalone_ResolveSingletonFromScope)])]
+    public void SingletonScopeCleanup()
+    {
+        _msDiSingletonScope.Dispose();
+        _containerSingletonScope.Dispose();
+        _standaloneSingletonScope.Dispose();
+        Cleanup();
+    }
+
+    [Benchmark(Baseline = true, Description = "MS DI: Resolve singleton from a scope")]
+    [BenchmarkCategory("SingletonFromScope")]
+    public ISingletonService MsDi_ResolveSingletonFromScope()
+        => _msDiSingletonScope.ServiceProvider.GetRequiredService<ISingletonService>();
+
+    [Benchmark(Description = "ZeroAlloc.Inject Container: Resolve singleton from a scope")]
+    [BenchmarkCategory("SingletonFromScope")]
+    public ISingletonService Container_ResolveSingletonFromScope()
+        => _containerSingletonScope.ServiceProvider.GetRequiredService<ISingletonService>();
+
+    [Benchmark(Description = "Standalone: Resolve singleton from a scope")]
+    [BenchmarkCategory("SingletonFromScope")]
+    public ISingletonService Standalone_ResolveSingletonFromScope()
+        => _standaloneSingletonScope.ServiceProvider.GetRequiredService<ISingletonService>();
 
     // --- Scoped resolution, first resolve in a fresh scope ---
     // [IterationSetup] makes BenchmarkDotNet run one invocation per iteration, so each one measures
@@ -189,7 +247,7 @@ public class ResolutionBenchmarks
         _jabScope.Dispose();
     }
 
-    [Benchmark(Description = "MS DI: Resolve scoped (first in scope)")]
+    [Benchmark(Baseline = true, Description = "MS DI: Resolve scoped (first in scope)")]
     [BenchmarkCategory("Scoped")]
     public IScopedService MsDi_ResolveScoped()
         => _msDiScope.ServiceProvider.GetRequiredService<IScopedService>();
@@ -242,7 +300,7 @@ public class ResolutionBenchmarks
         Cleanup();
     }
 
-    [Benchmark(Description = "MS DI: Resolve scoped (cached)")]
+    [Benchmark(Baseline = true, Description = "MS DI: Resolve scoped (cached)")]
     [BenchmarkCategory("ScopedCached")]
     public IScopedService MsDi_ResolveScopedCached()
         => _msDiCachedScope.ServiceProvider.GetRequiredService<IScopedService>();
@@ -264,7 +322,7 @@ public class ResolutionBenchmarks
 
     // --- IEnumerable<T> resolution ---
 
-    [Benchmark(Description = "MS DI: Resolve IEnumerable<T>")]
+    [Benchmark(Baseline = true, Description = "MS DI: Resolve IEnumerable<T>")]
     [BenchmarkCategory("Enumerable")]
     public IMultiService[] MsDi_ResolveEnumerable()
         => _msDiProvider.GetRequiredService<IEnumerable<IMultiService>>().ToArray();
@@ -286,7 +344,7 @@ public class ResolutionBenchmarks
 
     // --- Decorator resolution ---
 
-    [Benchmark(Description = "MS DI: Resolve decorated transient")]
+    [Benchmark(Baseline = true, Description = "MS DI: Resolve decorated transient")]
     [BenchmarkCategory("Decorator")]
     public IDecoratedService MsDi_ResolveDecorated()
         => _msDiProvider.GetRequiredService<IDecoratedService>();
@@ -308,7 +366,7 @@ public class ResolutionBenchmarks
 
     // --- Open generic resolution ---
 
-    [Benchmark(Description = "MS DI: Resolve open generic (string)")]
+    [Benchmark(Baseline = true, Description = "MS DI: Resolve open generic (string)")]
     [BenchmarkCategory("OpenGeneric")]
     public object? MsDi_ResolveOpenGeneric()
         => _msDiProvider.GetService(typeof(IGenericRepo<string>));
@@ -325,7 +383,7 @@ public class ResolutionBenchmarks
 
     // --- Scope creation ---
 
-    [Benchmark(Description = "MS DI: Create scope")]
+    [Benchmark(Baseline = true, Description = "MS DI: Create scope")]
     [BenchmarkCategory("ScopeCreation")]
     public IServiceScope MsDi_CreateScope()
     {

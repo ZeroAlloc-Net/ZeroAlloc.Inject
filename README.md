@@ -14,8 +14,9 @@ and the generator writes the registrations, with no reflection, no assembly scan
 
 - **Starts almost instantly.** Building the standalone provider takes about 1% of the time and 112 B,
   against 4,384 B for Microsoft DI's `BuildServiceProvider()`.
-- **About 2× faster than Microsoft DI where the generator knows your graph.** Decorated services and
-  property injection resolve in 0.59× and 0.45× of its time. Singleton and cached scoped resolves
+- **Faster than Microsoft DI where the generator knows your graph.** Property injection resolves in
+  about 0.5× of its time, decorated services in 0.65× to 0.74× and cached scoped resolves in 0.27×.
+  Plain transients and singletons are on par. Singleton and cached scoped resolves
   allocate 0 B, asserted by `AllocationGate` tests in both container modes.
 - **Works under NativeAOT and trimming.** Every PR publishes and runs an AOT sample with trim warnings
   as errors.
@@ -75,15 +76,18 @@ resolution is a generated type switch over direct `new` calls.
 
 ## Performance
 
-BenchmarkDotNet, .NET 10, same run. Time is the ratio against Microsoft DI; allocations are exact.
+BenchmarkDotNet 0.15.8 on .NET 10.0.16, three launches, on a dedicated laptop (i9-12900HK, Windows 11).
+Time is the ratio against Microsoft DI in the same run; allocations are exact. The first row dates from
+an earlier run on 2026-10-17.
 
 | Scenario | Microsoft DI | ZA Container | ZA Standalone | Jab |
 |---|---|---|---|---|
 | Build the provider | 1.00× / 4,384 B | 0.67× / 2,720 B | 0.01× / 112 B | <0.01× / 40 B |
-| Decorated transient | 1.00× / 48 B | 0.59× / 48 B | 0.56× / 48 B | 0.26× / 48 B |
-| First scoped resolve in a new scope | 1.00× / 304 B | 0.66× / 120 B | 0.54× / 120 B | 0.54× / 120 B |
+| Decorated transient | 1.00× / 48 B | 0.74× / 48 B | 0.65× / 48 B | 0.24× / 48 B |
+| Create a scope | 1.00× / 128 B | 0.63× / 64 B | 0.41× / 64 B | 0.16× / 40 B |
+| First scoped resolve in a new scope | 1.00× / 304 B | 0.83× / 120 B | 0.83× / 120 B | 0.61× / 120 B |
 
-On .NET 10 Jab is the fastest in every scenario it supports; it has no property injection, no decorator attribute and no open generics. Microsoft DI is ahead of ZA with two constructor dependencies and for open generics. Every
+On .NET 10 Jab is the fastest in every scenario it supports; it has no property injection, no decorator attribute and no open generics. Transients with up to two dependencies, singletons and open generics are within about 15% of Microsoft DI, and with 200 or more registrations the generated containers resolve more slowly than Microsoft DI, as the scaling table in the performance page shows. Every
 scenario, with the full numbers: [docs/performance.md](https://github.com/ZeroAlloc-Net/ZeroAlloc.Inject/blob/main/docs/performance.md).
 
 ## Learn more

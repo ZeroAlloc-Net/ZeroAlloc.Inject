@@ -95,7 +95,7 @@ public class ContainerGeneratorTests
     }
 
     [Fact]
-    public void Transient_WithDependencies_GeneratesGetServiceCalls()
+    public void Transient_WithDependencies_GeneratesDirectCalls()
     {
         var source = """
             using ZeroAlloc.Inject;
@@ -116,8 +116,86 @@ public class ContainerGeneratorTests
 
         var (output, diagnostics) = GeneratorTestHelper.RunGeneratorWithContainer(source);
 
-        Assert.Contains("(global::TestApp.IFoo)GetService(typeof(global::TestApp.IFoo))!", output);
-        Assert.Contains("new global::TestApp.Bar(", output);
+        // Foo is a transient the generator owns, so Bar's constructor calls its factory directly.
+        Assert.Contains("new global::TestApp.Bar((global::TestApp.IFoo)NewTransient0())", output);
+        Assert.DoesNotContain("(global::TestApp.IFoo)GetService(typeof(global::TestApp.IFoo))!", output);
+    }
+
+    [Fact]
+    public void Transient_WithDependencyTheGeneratorDoesNotOwn_KeepsGetService()
+    {
+        var source = """
+            using ZeroAlloc.Inject;
+            namespace TestApp;
+
+            public interface IClock { }
+            public interface IBar { }
+
+            [Transient]
+            public class Bar : IBar
+            {
+                public Bar(IClock clock) { }
+            }
+            """;
+
+        var (output, _) = GeneratorTestHelper.RunGeneratorWithContainer(source);
+
+        Assert.Contains("new global::TestApp.Bar((global::TestApp.IClock)GetService(typeof(global::TestApp.IClock))!)", output);
+    }
+
+    [Fact]
+    public void Scope_ConstructorResolvesSingletonThroughRootAccessor_AndScopedThroughOwnAccessor()
+    {
+        var source = """
+            using ZeroAlloc.Inject;
+            namespace TestApp;
+
+            public interface ICache { }
+            public interface IDb { }
+            public interface IUnitOfWork { }
+
+            [Singleton]
+            public class Cache : ICache { }
+
+            [Scoped]
+            public class Db : IDb { }
+
+            [Scoped]
+            public class UnitOfWork : IUnitOfWork
+            {
+                public UnitOfWork(IDb db, ICache cache) { }
+            }
+            """;
+
+        var (output, _) = GeneratorTestHelper.RunGeneratorWithContainer(source);
+
+        Assert.Matches(@"new global::TestApp\.UnitOfWork\(\(global::TestApp\.IDb\)Scoped0\(\), \(global::TestApp\.ICache\)\(\(\w+\)Root\)\.Singleton0\(\)\)", output);
+    }
+
+    [Fact]
+    public void Root_ScopedDependency_StillResolvesThroughGetService()
+    {
+        var source = """
+            using ZeroAlloc.Inject;
+            namespace TestApp;
+
+            public interface IDb { }
+            public interface IBar { }
+
+            [Scoped]
+            public class Db : IDb { }
+
+            [Singleton]
+            public class Bar : IBar
+            {
+                public Bar(IDb db) { }
+            }
+            """;
+
+        var (output, _) = GeneratorTestHelper.RunGeneratorWithContainer(source);
+
+        // A singleton asking for a scoped service from the root must fail as it always did.
+        Assert.Contains("new global::TestApp.Bar((global::TestApp.IDb)GetService(typeof(global::TestApp.IDb))!)", output);
     }
 
     [Fact]
@@ -221,9 +299,11 @@ public class ContainerGeneratorTests
 
         var (output, diagnostics) = GeneratorTestHelper.RunGeneratorWithContainer(source);
 
-        Assert.Contains("if (_singleton_0 != null) return _singleton_0;", output);
+        Assert.Contains("var cached = _singleton_0;", output);
+        Assert.Contains("if (cached != null) return cached;", output);
         Assert.Contains("var instance = new global::TestApp.Cache();", output);
-        Assert.Contains("Interlocked.CompareExchange(ref _singleton_0, instance, null) ?? _singleton_0;", output);
+        Assert.Contains("var winner = Interlocked.CompareExchange(ref _singleton_0, instance, null);", output);
+        Assert.Contains("return winner ?? instance;", output);
     }
 
     [Fact]
@@ -347,7 +427,8 @@ public class ContainerGeneratorTests
         var (output, diagnostics) = GeneratorTestHelper.RunGeneratorWithContainer(source);
 
         var scopeSection = output.Substring(output.IndexOf("ResolveScopedKnown"));
-        Assert.Contains("return Root.GetService(serviceType);", scopeSection);
+        Assert.Matches(@"return \(\(\w+\)Root\)\.Singleton0\(\);", scopeSection);
+        Assert.DoesNotContain("Root.GetService(serviceType)", scopeSection);
     }
 
     [Fact]
@@ -416,7 +497,7 @@ public class ContainerGeneratorTests
         var (output, diagnostics) = GeneratorTestHelper.RunGeneratorWithContainer(source);
 
         // Root has transient + singleton, not scoped
-        var resolveKnownStart = output.IndexOf("protected override object? ResolveKnown(Type serviceType)");
+        var resolveKnownStart = output.IndexOf("s_rootIndex =");
         var resolveKnownEnd = output.IndexOf("override bool IsKnownService");
         var rootSection = output.Substring(resolveKnownStart, resolveKnownEnd - resolveKnownStart);
 
@@ -747,7 +828,8 @@ public class ContainerGeneratorTests
 
         var (output, _) = GeneratorTestHelper.RunGeneratorWithContainer(source);
         Assert.Contains("(instance as System.IDisposable)?.Dispose()", output);
-        Assert.Contains("var existing = Interlocked.CompareExchange", output);
+        Assert.Contains("var winner = Interlocked.CompareExchange", output);
+        Assert.Contains("if (winner != null) { (instance as System.IDisposable)?.Dispose(); return winner; }", output);
     }
 
     [Fact]
