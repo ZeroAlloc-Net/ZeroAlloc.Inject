@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.3](https://github.com/ZeroAlloc-Net/ZeroAlloc.Inject/compare/v2.0.2...v2.0.3) (2026-12-30)
+
+
+### Performance Improvements
+
+* resolve owned dependencies by direct call and dispatch by indexed table ([#304](https://github.com/ZeroAlloc-Net/ZeroAlloc.Inject/issues/304)) ([c717e2f](https://github.com/ZeroAlloc-Net/ZeroAlloc.Inject/commit/c717e2fbaebea4b149255105f66bed5e2dbb8e22))
+
 ## [2.0.2](https://github.com/ZeroAlloc-Net/ZeroAlloc.Inject/compare/v2.0.1...v2.0.2) (2026-12-12)
 
 
