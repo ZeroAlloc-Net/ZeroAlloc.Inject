@@ -7,7 +7,6 @@ public abstract class ZeroAllocInjectScope : IServiceScope, IServiceProvider, IS
     private readonly ZeroAllocInjectServiceProviderBase _root;
     private readonly IServiceScopeFactory _fallbackScopeFactory;
     private IServiceScope? _fallbackScope;
-    private readonly object _trackLock = new object();
     private List<object>? _disposables;
     private int _disposed;
 
@@ -115,11 +114,7 @@ public abstract class ZeroAllocInjectScope : IServiceScope, IServiceProvider, IS
     {
         if (instance is IDisposable or IAsyncDisposable)
         {
-            lock (_trackLock)
-            {
-                _disposables ??= [];
-                _disposables.Add(instance);
-            }
+            ScopeDisposables.Add(ref _disposables, instance);
         }
 
         return instance;
@@ -135,12 +130,7 @@ public abstract class ZeroAllocInjectScope : IServiceScope, IServiceProvider, IS
     {
         if (disposing && Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            List<object>? snapshot;
-            lock (_trackLock)
-            {
-                snapshot = _disposables;
-                _disposables = null;
-            }
+            var snapshot = ScopeDisposables.Take(ref _disposables);
 
             if (snapshot is not null)
             {
@@ -161,12 +151,7 @@ public abstract class ZeroAllocInjectScope : IServiceScope, IServiceProvider, IS
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            List<object>? snapshot;
-            lock (_trackLock)
-            {
-                snapshot = _disposables;
-                _disposables = null;
-            }
+            var snapshot = ScopeDisposables.Take(ref _disposables);
 
             if (snapshot is not null)
             {

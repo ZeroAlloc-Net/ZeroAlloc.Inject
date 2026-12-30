@@ -13,5 +13,8 @@
   </Folder>
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/ZeroAlloc.Inject.Benchmarks/ZeroAlloc.Inject.Benchmarks.csproj" />
+    <Project Path="benchmarks/ScaleServices/Scale50/ZeroAlloc.Inject.Scale50.csproj" />
+    <Project Path="benchmarks/ScaleServices/Scale200/ZeroAlloc.Inject.Scale200.csproj" />
+    <Project Path="benchmarks/ScaleServices/Scale500/ZeroAlloc.Inject.Scale500.csproj" />
   </Folder>
 </Solution>

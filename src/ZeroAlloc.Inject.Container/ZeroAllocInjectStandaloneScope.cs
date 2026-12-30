@@ -6,7 +6,7 @@ namespace ZeroAlloc.Inject.Container;
 public abstract class ZeroAllocInjectStandaloneScope : IServiceScope, IServiceProvider, IServiceProviderIsService, IServiceProviderIsKeyedService, IKeyedServiceProvider, IDisposable, IAsyncDisposable
 {
     private readonly ZeroAllocInjectStandaloneProvider _root;
-    private readonly object _trackLock = new object();
+    private object? _openGenericLock;
     private List<object>? _disposables;
     private int _disposed;
     private HeapSpanDictionary<Type, object>? _openGenericScoped;
@@ -17,6 +17,38 @@ public abstract class ZeroAllocInjectStandaloneScope : IServiceScope, IServicePr
     }
 
     protected ZeroAllocInjectStandaloneProvider Root => _root;
+
+    // Created on first use: only a scope that resolves a scoped open generic needs it.
+    // A factory in flight holds the gate and tracks into the list, so take both under the gate when
+    // it exists. Without a gate no open-generic factory can be in flight, and nothing is allocated.
+    private void TakeTracked(out List<object>? snapshot, out HeapSpanDictionary<Type, object>? openGenericScoped)
+    {
+        var gate = Volatile.Read(ref _openGenericLock);
+        if (gate is null)
+        {
+            snapshot = ScopeDisposables.Take(ref _disposables);
+            openGenericScoped = null;
+            return;
+        }
+
+        lock (gate)
+        {
+            snapshot = ScopeDisposables.Take(ref _disposables);
+            openGenericScoped = _openGenericScoped;
+            _openGenericScoped = null;
+        }
+    }
+
+    private object OpenGenericLock
+    {
+        get
+        {
+            var existing = Volatile.Read(ref _openGenericLock);
+            if (existing is not null) return existing;
+            var fresh = new object();
+            return Interlocked.CompareExchange(ref _openGenericLock, fresh, null) ?? fresh;
+        }
+    }
 
     public IServiceProvider ServiceProvider => this;
 
@@ -78,11 +110,7 @@ public abstract class ZeroAllocInjectStandaloneScope : IServiceScope, IServicePr
     {
         if (instance is IDisposable or IAsyncDisposable)
         {
-            lock (_trackLock)
-            {
-                _disposables ??= [];
-                _disposables.Add(instance);
-            }
+            ScopeDisposables.Add(ref _disposables, instance);
         }
 
         return instance;
@@ -94,7 +122,7 @@ public abstract class ZeroAllocInjectStandaloneScope : IServiceScope, IServicePr
     /// </summary>
     protected object GetOrAddScopedOpenGeneric(Type serviceType, Func<object> factory)
     {
-        lock (_trackLock)
+        lock (OpenGenericLock)
         {
             _openGenericScoped ??= new HeapSpanDictionary<Type, object>();
             if (_openGenericScoped.TryGetValue(serviceType, out var existing)) return existing;
@@ -115,15 +143,7 @@ public abstract class ZeroAllocInjectStandaloneScope : IServiceScope, IServicePr
     {
         if (disposing && Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            List<object>? snapshot;
-            HeapSpanDictionary<Type, object>? openGenericScoped;
-            lock (_trackLock)
-            {
-                snapshot = _disposables;
-                _disposables = null;
-                openGenericScoped = _openGenericScoped;
-                _openGenericScoped = null;
-            }
+            TakeTracked(out var snapshot, out var openGenericScoped);
 
             openGenericScoped?.Dispose();
 
@@ -144,15 +164,7 @@ public abstract class ZeroAllocInjectStandaloneScope : IServiceScope, IServicePr
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            List<object>? snapshot;
-            HeapSpanDictionary<Type, object>? openGenericScoped;
-            lock (_trackLock)
-            {
-                snapshot = _disposables;
-                _disposables = null;
-                openGenericScoped = _openGenericScoped;
-                _openGenericScoped = null;
-            }
+            TakeTracked(out var snapshot, out var openGenericScoped);
 
             openGenericScoped?.Dispose();
 
